@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mosavi real-time architecture · current state</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --band:#eef1f5; --band-line:#d9dee5;
+    --svc:#eaf0fb; --svc-bd:#4f6fc4; --svc-tx:#1f2b45;
+    --store:#e7f6ee; --store-bd:#2f9e69; --store-tx:#16452e;
+    --mq:#fdf1e3; --mq-bd:#d08a2e; --mq-tx:#5a3a12;
+    --debt:#fbeaea; --debt-bd:#d0433a; --debt-tx:#7a221c;
+    --flow:#5a6474; --flow-dash:#98a2b3; --debt-line:#d0433a; --ink:#222; --muted:#6a7280;
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:1160px;margin:0 auto;padding:32px 24px 44px}
+  h1{font-size:22px;font-weight:700;letter-spacing:.5px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 22px;line-height:1.6}
+  svg{width:100%;height:auto;display:block}
+  .band{fill:var(--band);stroke:var(--band-line);stroke-width:1}
+  .band-label{fill:#8a93a3;font-size:12px;font-weight:600;letter-spacing:3px}
+  .n-title{font-size:14px;font-weight:700;fill:var(--svc-tx)}
+  .n-title.store{fill:var(--store-tx)} .n-title.mq{fill:var(--mq-tx)} .n-title.debt{fill:var(--debt-tx)}
+  .n-sub{font-size:10.5px;fill:var(--muted)}
+  .n-debt{font-size:10.5px;fill:var(--debt-tx);font-weight:600}
+  .edge{stroke:var(--flow);stroke-width:1.6;fill:none}
+  .edge.async{stroke:var(--flow-dash);stroke-width:1.4;stroke-dasharray:6 4}
+  .edge.debt{stroke:var(--debt-line);stroke-width:1.6;stroke-dasharray:4 3;fill:none}
+  .elab{font-size:10.5px;fill:#42506a;font-weight:500}
+  .elab.debt{fill:var(--debt-tx);font-weight:600}
+  .elab-bg{fill:#eef1f5;opacity:.95}
+  .legend{margin-top:18px;display:flex;gap:22px;flex-wrap:wrap;font-size:12.5px;color:#48505e;align-items:center}
+  .legend b{font-weight:600;color:#2a3242}
+  .sw{display:inline-block;width:26px;height:0;vertical-align:middle;margin-right:7px}
+  .box{display:inline-block;width:14px;height:12px;vertical-align:middle;margin-right:6px;border-radius:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mosavi real-time (WebSocket) architecture · current state</h1>
+  <p class="sub">A client opens <b>one WebSocket</b> to ws-gateway, which sends Nostr frames to the Relay and every other frame to Switchboard (older clients may still connect to both directly). <b>Downlink</b>: Nostr events come from the Relay - over a relay WebSocket per client (<code>ws</code> / <code>shadow</code> mode) or from the relay's Redis broadcast stream (<code>local</code> mode); business pushes come from the Redis push shard streams; Switchboard turns each client connection into online / offline events. <span style="color:var(--debt-bd)">Red = technical debt / structural risk</span>.</p>
+
+  <svg viewBox="0 0 1080 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram of the current Mosavi real-time architecture">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5a6474"/></marker>
+      <marker id="arrowD" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0433a"/></marker>
+    </defs>
+
+    <!-- bands -->
+    <rect class="band" x="16"  y="16"  width="1048" height="76"/>
+    <rect class="band" x="16"  y="108" width="1048" height="76"/>
+    <rect class="band" x="16"  y="200" width="1048" height="96"/>
+    <rect class="band" x="16"  y="312" width="1048" height="112"/>
+    <rect class="band" x="16"  y="440" width="1048" height="112"/>
+    <text class="band-label" x="34" y="38">Client</text>
+    <text class="band-label" x="34" y="130">Access</text>
+    <text class="band-label" x="34" y="222">Connection</text>
+    <text class="band-label" x="34" y="334">Processing</text>
+    <text class="band-label" x="34" y="462">Data</text>
+
+    <!-- client -->
+    <rect x="420" y="30" width="240" height="48" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="540" y="50" text-anchor="middle">Client</text>
+    <text class="n-sub"  x="540" y="66" text-anchor="middle">One WS to ws-gateway (older clients: two)</text>
+
+    <!-- edge -->
+    <rect x="420" y="122" width="240" height="48" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="540" y="142" text-anchor="middle">Mosavi-Gateway-Service (Caddy)</text>
+    <text class="n-sub"  x="540" y="158" text-anchor="middle">Signature check · routing · logging</text>
+
+    <!-- connection layer : ws-gateway (has debt, red box) + note on the two WS -->
+    <rect x="300" y="212" width="330" height="72" rx="8" fill="var(--debt)" stroke="var(--debt-bd)" stroke-width="1.8"/>
+    <text class="n-title debt" x="465" y="234" text-anchor="middle">ws-gateway (prefix routing)</text>
+    <text class="n-sub" x="465" y="250" text-anchor="middle">Link encryption · backpressure</text>
+    <text class="n-debt" x="465" y="268" text-anchor="middle">❗legacy mode: channel-DB reads · downlink sniffing</text>
+
+    <!-- the other path: older clients connect to the Relay and SB directly (for explanation) -->
+    <rect x="676" y="212" width="200" height="50" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.2" stroke-dasharray="5 3"/>
+    <text class="n-title" x="776" y="232" text-anchor="middle" font-size="12.5">(Older clients) direct WS</text>
+    <text class="n-sub" x="776" y="250" text-anchor="middle">Relay ws + SB ws, no gateway</text>
+
+    <!-- processing layer -->
+    <rect x="150" y="324" width="300" height="80" rx="8" fill="var(--debt)" stroke="var(--debt-bd)" stroke-width="1.8"/>
+    <text class="n-title debt" x="300" y="350" text-anchor="middle">Relay (Nostr)</text>
+    <text class="n-sub" x="300" y="368" text-anchor="middle">WS + filter match + persist</text>
+    <text class="n-debt" x="300" y="386" text-anchor="middle">❗Three roles in one (connect · match · store)</text>
+
+    <rect x="486" y="324" width="200" height="80" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="586" y="350" text-anchor="middle">Switchboard</text>
+    <text class="n-sub" x="586" y="368" text-anchor="middle">Online / offline events</text>
+    <text class="n-sub" x="586" y="384" text-anchor="middle">Non-Nostr frames (ping → pong)</text>
+
+    <rect x="722" y="324" width="200" height="80" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="822" y="350" text-anchor="middle">channel-service</text>
+    <text class="n-sub" x="822" y="368" text-anchor="middle">Channel business + permissions</text>
+
+    <!-- data & message layer -->
+    <rect x="96"  y="456" width="196" height="72" rx="8" fill="var(--store)" stroke="var(--store-bd)" stroke-width="1.4"/>
+    <text class="n-title store" x="194" y="486" text-anchor="middle">PostgreSQL</text>
+    <text class="n-sub" x="194" y="504" text-anchor="middle">Events · channel_members</text>
+
+    <rect x="330" y="456" width="196" height="72" rx="8" fill="var(--store)" stroke="var(--store-bd)" stroke-width="1.4"/>
+    <text class="n-title store" x="428" y="482" text-anchor="middle">Redis · relay fan-out</text>
+    <text class="n-sub" x="428" y="500" text-anchor="middle">Pub/Sub or broadcast stream</text>
+    <text class="n-sub" x="428" y="514" text-anchor="middle">local mode reads the stream</text>
+
+    <rect x="798" y="456" width="196" height="72" rx="8" fill="var(--mq)" stroke="var(--mq-bd)" stroke-width="1.4"/>
+    <text class="n-title mq" x="896" y="482" text-anchor="middle">Redis Streams · push</text>
+    <text class="n-sub" x="896" y="500" text-anchor="middle">gwpush:shard:{0..63}</text>
+    <text class="n-sub" x="896" y="514" text-anchor="middle">+ gwpush:route registry</text>
+
+    <!-- ===== edges ===== -->
+    <!-- main WS: client <-> edge <-> gateway, bidirectional (uplink + downlink over the same WS) -->
+    <path class="edge" d="M540,78 L540,122" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <path class="edge" d="M500,170 L480,212" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="470" y="186" width="150" height="15"/>
+    <text class="elab" x="474" y="197">/ws (uplink + downlink)</text>
+    <!-- edge -. the two legacy WS (bidirectional) -->
+    <path class="edge async" d="M600,170 L760,212" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="640" y="184" width="150" height="15"/>
+    <text class="elab" x="644" y="195">/v2/ws · /chat-call/ws (2-way)</text>
+
+    <!-- ws-gateway <-> relay: bidirectional (ws/shadow: one relay WS per client; local: relay internal HTTP) -->
+    <path class="edge" d="M395,284 L355,324" marker-end="url(#arrow)"/>
+    <path class="edge" d="M375,324 L415,284" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="290" y="296" width="140" height="15"/>
+    <text class="elab" x="294" y="307">↑↓ WS (ws) · HTTP (local)</text>
+    <!-- ws-gateway <-> SB: bidirectional (uplink: all non-Nostr frames / downlink: e.g. pong) -->
+    <path class="edge" d="M515,284 L555,324" marker-end="url(#arrow)"/>
+    <path class="edge" d="M535,324 L575,284" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="500" y="296" width="124" height="15"/>
+    <text class="elab" x="504" y="307">↑ other frames / ↓ pong</text>
+    <!-- ws-gateway -> channel (send-permission check; watch API in watch mode) -->
+    <path class="edge" d="M610,284 C680,300 780,300 810,324" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="640" y="300" width="132" height="15"/>
+    <text class="elab" x="644" y="311">send permission · watch</text>
+    <!-- relay fan-out stream -. ws-gateway (local mode reads the broadcast stream) -->
+    <path class="edge async" d="M470,456 L470,284" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="476" y="428" width="70" height="15"/>
+    <text class="elab" x="480" y="439">local: XREAD</text>
+    <!-- push shard streams -> ws-gateway (business pushes, consumer group + leases) -->
+    <path class="edge" d="M960,456 L960,276 L630,276" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="790" y="280" width="140" height="15"/>
+    <text class="elab" x="794" y="291">business pushes (XREADGROUP)</text>
+    <!-- ws-gateway -. direct read of channel_members (debt, legacy mode) -->
+    <path class="edge debt" d="M300,258 C150,290 120,400 194,456" marker-end="url(#arrowD)"/>
+    <rect class="elab-bg" x="22" y="410" width="120" height="15"/>
+    <text class="elab debt" x="26" y="421">❗legacy: channel DB</text>
+
+    <!-- relay -> PG (persistence) -->
+    <path class="edge" d="M255,404 L215,456" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="196" y="424" width="46" height="15"/>
+    <text class="elab" x="200" y="435">persist</text>
+    <!-- relay <-> fan-out (cross-instance fan-out: Pub/Sub or broadcast stream, per relay configuration) -->
+    <path class="edge" d="M330,404 L400,456" marker-end="url(#arrow)"/>
+    <path class="edge" d="M420,456 L350,404" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="330" y="426" width="128" height="15"/>
+    <text class="elab" x="334" y="437">Broadcast/Inject fan-out</text>
+    <!-- channel (and other business services) -> push shard streams (pushstream.Publish) -->
+    <path class="edge" d="M880,404 L880,456" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="770" y="426" width="104" height="15"/>
+    <text class="elab" x="774" y="437">pushstream.Publish</text>
+    <!-- channel -> relay (PublishAsync kind=4001) -->
+    <path class="edge" d="M722,392 C560,414 470,410 430,404" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="500" y="410" width="146" height="15"/>
+    <text class="elab" x="504" y="421">PublishAsync kind=4001</text>
+    <!-- channel -> PG -->
+    <path class="edge" d="M840,404 C760,440 360,448 292,486" marker-end="url(#arrow)"/>
+  </svg>
+
+  <div class="legend">
+    <span><span class="sw" style="border-top:2px solid var(--flow)"></span><b>Solid line</b>: data flow / call</span>
+    <span><span class="sw" style="border-top:2px dashed var(--flow-dash)"></span><b>Dashed line</b>: legacy path / asynchronous</span>
+    <span><span class="sw" style="border-top:2px dashed var(--debt-line)"></span><b>Red line / ❗</b>: technical debt</span>
+    <span><span class="box" style="background:var(--svc);border:1.4px solid var(--svc-bd)"></span>Service</span>
+    <span><span class="box" style="background:var(--debt);border:1.4px solid var(--debt-bd)"></span>Has debt</span>
+    <span><span class="box" style="background:var(--store);border:1.4px solid var(--store-bd)"></span>Storage</span>
+    <span><span class="box" style="background:var(--mq);border:1.4px solid var(--mq-bd)"></span>Message queue</span>
+  </div>
+</div>
+</body>
+</html>

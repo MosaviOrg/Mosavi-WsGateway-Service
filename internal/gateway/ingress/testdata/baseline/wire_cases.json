@@ -1,0 +1,330 @@
+[
+  {
+    "name": "illegal-json",
+    "send": "{not-json",
+    "want": [],
+    "match": "exact",
+    "source": "relayer/handlers.go:1818-1822 handleMessage",
+    "probe_verified": true,
+    "notes": "Unparseable frame: relay stops silently, no NOTICE. WIRE FORMAT (applies to every case): relay replies go through gorilla conn.WriteJSON = encoding/json Encoder, so every frame is HTML-escaped (< > & become \\u003c etc.) and ends with a trailing newline byte. EVENT frames to subscribers share this format. Local mode must reproduce it byte-for-byte."
+  },
+  {
+    "name": "too-few-params",
+    "send": "[\"REQ\"]",
+    "want": [
+      "[\"NOTICE\",\"request has less than 2 parameters\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1824-1827",
+    "probe_verified": true,
+    "notes": "Checked before type dispatch; applies to every message type."
+  },
+  {
+    "name": "unknown-type",
+    "send": "[\"FOO\",\"x\"]",
+    "want": [
+      "[\"NOTICE\",\"unknown message type FOO\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1855-1860; relay does not implement HandleUnknownType",
+    "probe_verified": true
+  },
+  {
+    "name": "req-no-id",
+    "send": "[\"REQ\",\"\"]",
+    "want": [
+      "[\"NOTICE\",\"REQ has no \\u003cid\\u003e\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:985-987",
+    "probe_verified": true
+  },
+  {
+    "name": "req-id-not-string",
+    "send": "[\"REQ\",123]",
+    "want": [
+      "[\"NOTICE\",\"REQ has no \\u003cid\\u003e\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:978-987 (unmarshal into string fails, id stays empty)",
+    "probe_verified": true
+  },
+  {
+    "name": "req-bad-filter",
+    "send": "[\"REQ\",\"s1\",\"x\"]",
+    "want": [
+      "[\"NOTICE\",\"failed to decode filter\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:992-1006",
+    "probe_verified": true
+  },
+  {
+    "name": "req-limit-zero",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[4001],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"],\"limit\":0}]",
+    "want": [
+      "[\"EOSE\",\"s1\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:997-1002,1046-1056 (limit:0 read from raw JSON; filter skips history entirely)",
+    "probe_verified": true,
+    "notes": "Subscription goes live without any history query (limit:0 read from raw JSON). #p=self keeps the row deterministic; run probe with PROBE_PUBKEY=6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7. Foreign-#p limit:0 is NOT deterministic for an unknown pubkey — see the admission matrix in req-history-order."
+  },
+  {
+    "name": "req-history-empty",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[4001],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"],\"limit\":1}]",
+    "want": [
+      "[\"EOSE\",\"s1\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1045-1165 (history path runs, zero stored events for this pubkey, then EOSE)",
+    "probe_verified": true,
+    "notes": "Proves the history+EOSE path (no kind-4001 events exist for the fixture pubkey). History REQs require #p = the connection pubkey; run probe with PROBE_PUBKEY=6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7."
+  },
+  {
+    "name": "req-scope-rejected",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[65535],\"limit\":1}]",
+    "want": [
+      "[\"CLOSED\",\"s1\",\"blocked: filter not accepted\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1009-1013 acceptReq rejection; reason text observed on a test deployment",
+    "probe_verified": true,
+    "notes": "A filter without #p scope is rejected for an ordinary pubkey: CLOSED, no NOTICE, subscription not registered. This row is the baseline for that rejection shape."
+  },
+  {
+    "name": "req-history-timeout",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[4001]}]",
+    "want": [],
+    "match": "manual",
+    "source": "relayer/handlers.go:1091-1098,1129-1134",
+    "probe_verified": false,
+    "notes": "Single-filter DB timeout cancels the whole REQ: no EOSE, no listener registered, nothing on the wire. Cannot be triggered on demand; recorded from code. Local mode: history failure = silent + remove (same client-visible shape)."
+  },
+  {
+    "name": "req-limit-illegal",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[4001],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"],\"limit\":\"x\"}]",
+    "want": [
+      "[\"NOTICE\",\"failed to decode filter\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:997-1006 (raw map parses, limit probe fails silently, full Filter unmarshal fails)",
+    "probe_verified": true,
+    "notes": "A non-integer limit fails the WHOLE REQ with one NOTICE — other filters in the same REQ never run."
+  },
+  {
+    "name": "req-limit-mixed",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[1],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"],\"limit\":2},{\"kinds\":[4001],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"],\"limit\":0}]",
+    "want": [
+      "[\"EVENT\",\"s1\",{\"kind\":1,\"id\":\"11e9ed73d2cd6c9b4a688e7097cf1b2f0626c15f653919b280c34459448c93ae\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":1760000102,\"tags\":[[\"p\",\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"]],\"content\":\"fixture-batch-2\",\"sig\":\"bcfa83045e14ec9d3a5276d17a775a4fd63f85876cfe228913349b17c7d60946971547f77cff38c1fb451f49d86b64bcee180e808550567b6efc482f32277220\"}]\n",
+      "[\"EVENT\",\"s1\",{\"kind\":1,\"id\":\"8af83219e26eaf7c287884ad6b9a43a391871722228f73e3d1d6cde02873c406\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":1760000101,\"tags\":[[\"p\",\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"]],\"content\":\"fixture-batch-1\",\"sig\":\"7d9c1fe045b060f03c63e92bcd7aeab0e9042840c51890360daf60d7c08d6b8e30d0fd6ec3f24895213a8ba7c90ad0f7c79d39885c0c76fc0a40a16b14e054c7\"}]\n",
+      "[\"EOSE\",\"s1\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1045-1165; frames observed on a test deployment (fixture events)",
+    "probe_verified": true,
+    "notes": "Mixed filters: the limit:2 filter replays the 2 newest kind-1 fixture events (created_at desc), the limit:0 filter skips history; ONE EOSE for the whole REQ. Depends on the seeded fixtures; run probe with PROBE_PUBKEY=6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7."
+  },
+  {
+    "name": "req-limit-variants",
+    "send": "[\"REQ\",\"s1\",{\"kinds\":[1],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"]}]",
+    "want": [],
+    "match": "manual",
+    "source": "main.go:544 MaxLimit=10000; eventstore postgresql/query.go:737 (limit<1 or >QueryLimit clamps to QueryLimit); relayer/handlers.go:997-1006",
+    "probe_verified": false,
+    "notes": "Documentation row for the two UNOBSERVABLE limit semantics (the executable branches are req-limit-illegal / req-limit-mixed): omitted limit = storage clamps to 10000, NOT unlimited (handler-side 9999999999 cap at handlers.go:1147-1149 never binds); explicit >10000 also clamps to 10000. Both cited from main.go:544 MaxLimit -> postgres query.go:737; not provable with the data volume of a test deployment. Local mode must fill an explicit per-filter limit (client value, default 10000) when calling /query, whose own default is 5000 (handlers.go:1338,1567-1569)."
+  },
+  {
+    "name": "close-ok",
+    "send": "[\"CLOSE\",\"s1\"]",
+    "want": [],
+    "match": "exact",
+    "source": "relayer/handlers.go:1300-1309 doClose",
+    "probe_verified": true,
+    "notes": "Normal CLOSE replies nothing."
+  },
+  {
+    "name": "close-no-id",
+    "send": "[\"CLOSE\",\"\"]",
+    "want": [
+      "[\"NOTICE\",\"CLOSE has no \\u003cid\\u003e\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1303-1305",
+    "probe_verified": true
+  },
+  {
+    "name": "auth-decode-fail",
+    "send": "[\"AUTH\",\"x\"]",
+    "want": [
+      "[\"NOTICE\",\"failed to decode auth event: "
+    ],
+    "match": "prefix",
+    "source": "relayer/handlers.go:1314-1316",
+    "probe_verified": true,
+    "whitelist_local": "local mode swallows all AUTH frames (edge auth happens at the gateway ws handshake; NIP-42 is unused)",
+    "notes": "Error detail text depends on the go-nostr version; prefix is stable."
+  },
+  {
+    "name": "auth-fail",
+    "send": "[\"AUTH\",{\"id\":\"3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81\",\"pubkey\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"created_at\":1700000000,\"kind\":1,\"tags\":[],\"content\":\"baseline-fixture\",\"sig\":\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}]",
+    "want": [
+      "[\"OK\",\"3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81\",false,\"error: failed to authenticate\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:1317-1322; relay implements Auther (main.go:158 ServiceURL)",
+    "probe_verified": true,
+    "whitelist_local": "local mode swallows all AUTH frames (edge auth happens at the gateway ws handshake; NIP-42 is unused)",
+    "notes": "Any event failing nip42.ValidateAuthEvent gets OK false with this fixed reason; the echoed id is whatever the client claimed."
+  },
+  {
+    "name": "count-no-id",
+    "send": "[\"COUNT\",\"\"]",
+    "want": [
+      "[\"NOTICE\",\"COUNT has no \\u003cid\\u003e\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:927-931 (postgres ReaderStorage implements EventCounter, so the NIP-45 branch is not taken)",
+    "probe_verified": true
+  },
+  {
+    "name": "count-bad-filter",
+    "send": "[\"COUNT\",\"c1\",\"x\"]",
+    "want": [
+      "[\"NOTICE\",\"failed to decode filter\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:933-938",
+    "probe_verified": true
+  },
+  {
+    "name": "count-ok-zero",
+    "send": "[\"COUNT\",\"c1\",{\"kinds\":[4001],\"#p\":[\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"],\"limit\":1}]",
+    "want": [
+      "[\"COUNT\",\"c1\",{\"count\":0}]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:946-957 (per-filter count errors are skipped silently; count=0 is a valid reply)",
+    "probe_verified": true,
+    "notes": "count=0 is a valid reply (fixture pubkey has no kind-4001 events). Same scope shape rules as REQ; run probe with PROBE_PUBKEY=6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7."
+  },
+  {
+    "name": "count-policy-rejected",
+    "send": "[\"COUNT\",\"c1\",{\"kinds\":[65535],\"limit\":1}]",
+    "want": [
+      "[\"CLOSED\",\"c1\",\"blocked: filter not accepted\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:940-944 acceptReq with QueryPathContextKey=count; reason text observed on a test deployment",
+    "probe_verified": true,
+    "notes": "COUNT admission rejection replies CLOSED (not NOTICE), count absent — the mutually exclusive discriminator baseline."
+  },
+  {
+    "name": "event-decode-fail",
+    "send": "[\"EVENT\",\"x\"]",
+    "want": [
+      "[\"NOTICE\",\"failed to decode event: "
+    ],
+    "match": "prefix",
+    "source": "relayer/handlers.go:455-458",
+    "probe_verified": true
+  },
+  {
+    "name": "event-bad-id",
+    "send": "[\"EVENT\",{\"id\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"pubkey\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"created_at\":1700000000,\"kind\":1,\"tags\":[],\"content\":\"baseline-fixture\",\"sig\":\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}]",
+    "want": [
+      "[\"OK\",\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",false,\"invalid: event id is computed incorrectly\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:460-466",
+    "probe_verified": true
+  },
+  {
+    "name": "event-bad-sig",
+    "send": "[\"EVENT\",{\"id\":\"3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81\",\"pubkey\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"created_at\":1700000000,\"kind\":1,\"tags\":[],\"content\":\"baseline-fixture\",\"sig\":\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}]",
+    "want": [
+      "[\"OK\",\"3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81\",false,\"error: failed to verify signature\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:468-471; pinned on a test deployment: CheckSignature errors on this fixture (pubkey not a curve point), not the clean-false branch",
+    "probe_verified": true
+  },
+  {
+    "name": "event-nip70-protected",
+    "send": "[\"EVENT\",{\"kind\":1,\"id\":\"e4bbb505f3299bb276f925a648bc55752fb08855ecfaaacf03e63743e64c2dc0\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":1760000200,\"tags\":[[\"-\"]],\"content\":\"fixture-protected\",\"sig\":\"8ad8f953cd61949f2f8bfc516d8f1989ae51939e86f471e52aa628b24889c081e54960f2e7745bf7f16e90eb6cdbf46a66d1bd517f2c4ae52e6615625d42139b\"}]",
+    "want": [
+      "[\"OK\",\"e4bbb505f3299bb276f925a648bc55752fb08855ecfaaacf03e63743e64c2dc0\",false,\"auth-required: need to authenticate\"]\n"
+    ],
+    "match": "exact",
+    "source": "main.go AcceptEvent (nip70.IsProtected + GetAuthStatus); observed on a test deployment",
+    "probe_verified": true,
+    "whitelist_local": "unchanged reply, but in local mode AUTH frames are swallowed so NIP-70 protected events can never authenticate (NIP-42 is unused, so they are effectively always rejected, as before)",
+    "notes": "A [\"-\"]-tagged event from an unauthenticated connection is rejected with this exact OK false."
+  },
+  {
+    "name": "event-future-timestamp",
+    "send": "[\"EVENT\",{\"kind\":1,\"id\":\"62c5296dff97934233c7c5fa7afc7bdd381c35f61cbe8db26908e5c9c8763e62\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":4102444800,\"tags\":[],\"content\":\"fixture-future\",\"sig\":\"dfc24d2fa8ca7a327dba66076c3982d7794f4a78709e079273a061e2cc85f23589258abaeb23757524fb1d94344e02ece51a9b40ca9158b7f70cf4e23b4679bc\"}]",
+    "want": [
+      "[\"OK\",\"62c5296dff97934233c7c5fa7afc7bdd381c35f61cbe8db26908e5c9c8763e62\",false,\"blocked: event blocked by relay\"]\n"
+    ],
+    "match": "exact",
+    "source": "main.go AcceptEvent (created_at > now+30min returns false with empty msg); add-event.go:26-31 fills the default reason",
+    "probe_verified": true,
+    "notes": "Fixture created_at is 4102444800 (2100-01-01) so the row stays in the future. Empty AcceptEvent msg becomes blocked: event blocked by relay."
+  },
+  {
+    "name": "event-duplicate",
+    "send": "[\"EVENT\",{\"kind\":1,\"id\":\"c15bd02f9649d2090fb51e437cd1ab955c8e4d0560960efc1f789fe0aab7e7d8\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":1760000001,\"tags\":[[\"p\",\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"]],\"content\":\"fixture-seed-1\",\"sig\":\"98be28d4e851b7d084b998cbbdd8fa03faa608cff3a72a640f6899e7c9d097c5c45af0682f44e150af551372539f948df976650bab1315ed5b465cf256b3ece4\"}]",
+    "want": [
+      "[\"OK\",\"c15bd02f9649d2090fb51e437cd1ab955c8e4d0560960efc1f789fe0aab7e7d8\",true,\"\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/add-event.go:40-52; eventstore relay_interface.go:28 (the deployed fork swallows ErrDupEvent)",
+    "probe_verified": true,
+    "whitelist_local": "local mode adds the reason duplicate: event already exists to the OK while KEEPING the re-broadcast (compensation path for commit-ok + XADD-fail + client retry)",
+    "notes": "Verified on a test deployment: resubmitting a stored event replies OK true with EMPTY reason (byte-identical to the first save) and re-broadcasts; the ErrDupEvent branch in AddEvent is dead code because the deployed eventstore RelayWrapper.Publish swallows the error. Replayable: first run stores the fixture, every run gets the same OK. The fixture events are signed with a throwaway test key."
+  },
+  {
+    "name": "events-not-array",
+    "send": "[\"EVENTS\",\"x\"]",
+    "want": [
+      "[\"OK\",\"\",false,\"failed to decode events array: "
+    ],
+    "match": "prefix",
+    "source": "relayer/handlers.go:690-699",
+    "probe_verified": true,
+    "notes": "EVENTS failures are a single abort-form OK false (never a NOTICE, never per-event)."
+  },
+  {
+    "name": "events-bad-id",
+    "send": "[\"EVENTS\",[{\"id\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"pubkey\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"created_at\":1700000000,\"kind\":1,\"tags\":[],\"content\":\"baseline-fixture\",\"sig\":\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}]]",
+    "want": [
+      "[\"OK\",\"\",false,\"invalid event id for dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd, computed=3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:703-715 (abort form carries EMPTY event id for id mismatches)",
+    "probe_verified": true
+  },
+  {
+    "name": "events-success",
+    "send": "[\"EVENTS\",[{\"kind\":1,\"id\":\"8af83219e26eaf7c287884ad6b9a43a391871722228f73e3d1d6cde02873c406\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":1760000101,\"tags\":[[\"p\",\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"]],\"content\":\"fixture-batch-1\",\"sig\":\"7d9c1fe045b060f03c63e92bcd7aeab0e9042840c51890360daf60d7c08d6b8e30d0fd6ec3f24895213a8ba7c90ad0f7c79d39885c0c76fc0a40a16b14e054c7\"},{\"kind\":1,\"id\":\"11e9ed73d2cd6c9b4a688e7097cf1b2f0626c15f653919b280c34459448c93ae\",\"pubkey\":\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\",\"created_at\":1760000102,\"tags\":[[\"p\",\"6f43388545884eec260910f43248034d16358b3e187f4bf978261d7f6de726b7\"]],\"content\":\"fixture-batch-2\",\"sig\":\"bcfa83045e14ec9d3a5276d17a775a4fd63f85876cfe228913349b17c7d60946971547f77cff38c1fb451f49d86b64bcee180e808550567b6efc482f32277220\"}]]",
+    "want": [
+      "[\"OK\",\"8af83219e26eaf7c287884ad6b9a43a391871722228f73e3d1d6cde02873c406\",true,\"\"]\n",
+      "[\"OK\",\"11e9ed73d2cd6c9b4a688e7097cf1b2f0626c15f653919b280c34459448c93ae\",true,\"\"]\n",
+      "[\"OK\",\"\",true,\"batch processed\"]\n"
+    ],
+    "match": "exact",
+    "source": "relayer/handlers.go:851-861",
+    "probe_verified": true,
+    "notes": "Success form: one OK true per event in submission order, then the trailer. Replayable: the batch path (PublishServal/SaveEvents) is also duplicate-immune, verified by resending on a test deployment. The fixture events are signed with a throwaway test key."
+  },
+  {
+    "name": "req-history-order",
+    "send": "",
+    "want": [],
+    "match": "manual",
+    "source": "observation on a test deployment with 9 seeded events",
+    "probe_verified": true,
+    "notes": "History replay facts, verified on a test deployment: ws REQ returns stored events NEWEST FIRST (created_at desc) then EOSE; /query returns the same set. Explicit /query limit honored (limit:3 returned 3); omitted limit returned all 9 (default 5000 per filter not binding; storage clamp 10000 cited from code). Scope shape: filters need kinds+#p for ordinary pubkeys — #p-only AND kinds-only are both rejected with blocked: filter not accepted (/query rejection shape: HTTP 200, code -1, msg in QueryResponse). Local-mode history replay must preserve desc order. ADMISSION MATRIX (observed on a test deployment, ordinary/unknown pubkey): kinds+#p(self)+history -> allowed; kinds+#p(foreign)+history -> CLOSED blocked: filter not accepted; kinds+#p(foreign)+limit:0 subscribe-only -> DEPENDS on channel membership: observed both allowed and CLOSED across runs for an unknown pubkey (scope lookup failure is skipped, fail-open — inherited behavior); real aggregate subscriptions pass because gateway users are actual members; kinds-only -> CLOSED; #p-only -> CLOSED (also on /query). Local mode delegates all of this to /internal/v1/req-accept, so the matrix is the relay's to keep — recorded here as the behavioral baseline for the local-mode tests."
+  }
+]

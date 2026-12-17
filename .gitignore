@@ -1,0 +1,46 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.so.*
+*.dylib
+bin/
+dist/
+
+# Test binary, built with `go test -c`
+*.test
+
+# Coverage
+*.coverprofile
+coverage.out
+coverage.html
+
+# Dependency directories
+vendor/
+
+# IDE specific files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Config files (contain sensitive information, do not commit)
+.env
+.env.local
+.env.*.local
+/env.toml
+# env.example should be committed as a sample
+
+# Go workspace file
+go.work
+
+# Build output
+/ws-gateway
+/Mosavi-WsGateway-Service
+
+# Air - Live reload
+.air.toml
+tmp/

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mosavi real-time architecture · target state</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --band:#eef1f5; --band-line:#d9dee5;
+    --svc:#eaf0fb; --svc-bd:#4f6fc4; --svc-tx:#1f2b45;
+    --store:#e7f6ee; --store-bd:#2f9e69; --store-tx:#16452e;
+    --mq:#fdf1e3; --mq-bd:#d08a2e; --mq-tx:#5a3a12;
+    --gw:#dfe8fb; --gw-bd:#2f4d9e;
+    --flow:#5a6474; --flow-dash:#98a2b3; --ink:#222; --muted:#6a7280;
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:1120px;margin:0 auto;padding:32px 24px 44px}
+  h1{font-size:22px;font-weight:700;letter-spacing:.5px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 22px;line-height:1.6}
+  svg{width:100%;height:auto;display:block}
+  .band{fill:var(--band);stroke:var(--band-line);stroke-width:1}
+  .band-label{fill:#8a93a3;font-size:12px;font-weight:600;letter-spacing:3px}
+  .n-title{font-size:14.5px;font-weight:700;fill:var(--svc-tx)}
+  .n-title.store{fill:var(--store-tx)} .n-title.mq{fill:var(--mq-tx)}
+  .n-sub{font-size:11px;fill:var(--muted)}
+  .edge{stroke:var(--flow);stroke-width:1.7;fill:none}
+  .edge.async{stroke:var(--flow-dash);stroke-width:1.5;stroke-dasharray:6 4}
+  .elab{font-size:10.5px;fill:#42506a;font-weight:500}
+  .elab-bg{fill:#eef1f5;opacity:.95}
+  .legend{margin-top:18px;display:flex;gap:24px;flex-wrap:wrap;font-size:12.5px;color:#48505e;align-items:center}
+  .legend b{font-weight:600;color:#2a3242}
+  .sw{display:inline-block;width:26px;height:0;vertical-align:middle;margin-right:7px}
+  .box{display:inline-block;width:14px;height:12px;vertical-align:middle;margin-right:6px;border-radius:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mosavi real-time (WebSocket) architecture · target state</h1>
+  <p class="sub">The connection layer is the only holder of connections / subscriptions; the Relay is connectionless and only does Nostr protocol processing; business logic lives in the business services.<br>This diagram shows the layers and the main data flows; the complete uplink / downlink sequences are in section 7 of the architecture document.<br><b>Target, not the current state.</b> ws-gateway already reads the business push shard streams and, in its <code>local</code> Nostr mode, keeps the subscription index and uses the relay over HTTP; Switchboard is not merged yet, and the default Nostr mode still opens a relay WebSocket per client. Section 6.5 of the architecture document lists what exists.</p>
+
+  <svg viewBox="0 0 1080 548" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Layer diagram of the target Mosavi real-time architecture">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#5a6474"/>
+      </marker>
+      <marker id="arrowA" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#98a2b3"/>
+      </marker>
+    </defs>
+
+    <!-- bands (6 layers) -->
+    <rect class="band" x="16"  y="16"  width="1048" height="72"/>
+    <rect class="band" x="16"  y="96"  width="1048" height="72"/>
+    <rect class="band" x="16"  y="176" width="1048" height="84"/>
+    <rect class="band" x="16"  y="268" width="1048" height="84"/>
+    <rect class="band" x="16"  y="360" width="1048" height="84"/>
+    <rect class="band" x="16"  y="452" width="1048" height="76"/>
+    <text class="band-label" x="34" y="36">Client</text>
+    <text class="band-label" x="34" y="116">Access</text>
+    <text class="band-label" x="34" y="196">Connection</text>
+    <text class="band-label" x="34" y="288">Pipeline</text>
+    <text class="band-label" x="34" y="380">Processing</text>
+    <text class="band-label" x="34" y="472">Data</text>
+
+    <!-- two vertical columns for the two links: Nostr column x=300 (Streams/Relay/PG) · business column x=780 (sharded Streams/business).
+         The connection gateway and the Nostr Relay are widened to span both, so both columns connect straight vertically. All connectors are right-angled polylines. -->
+
+    <!-- ===== client / edge (centred at x=540) ===== -->
+    <rect x="432" y="28" width="216" height="46" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="540" y="47" text-anchor="middle">Client</text>
+    <text class="n-sub"  x="540" y="64" text-anchor="middle">Multiple devices · single WebSocket</text>
+
+    <rect x="432" y="108" width="216" height="46" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="540" y="127" text-anchor="middle">Edge · Mosavi-Gateway-Service</text>
+    <text class="n-sub"  x="540" y="144" text-anchor="middle">TLS · signature auth · routing</text>
+
+    <!-- ===== connection layer: the connection gateway is widened to span both columns (includes subscription index and fan-out) ===== -->
+    <rect x="180" y="186" width="720" height="66" rx="8" fill="var(--gw)" stroke="var(--gw-bd)" stroke-width="2"/>
+    <text class="n-title" x="360" y="210" text-anchor="middle">Connection gateway</text>
+    <text class="n-sub"  x="360" y="228" text-anchor="middle">Conn/sub management · uplink routing · downlink delivery</text>
+    <text class="n-sub"  x="360" y="244" text-anchor="middle">Single writer · backpressure · link encryption · reconnect</text>
+    <line x1="560" y1="192" x2="560" y2="246" stroke="var(--gw-bd)" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+    <text class="n-title" x="730" y="210" text-anchor="middle" font-size="13">Subscription index &amp; fan-out</text>
+    <text class="n-sub"  x="730" y="228" text-anchor="middle">(connID, subID) → filters</text>
+    <text class="n-sub"  x="730" y="244" text-anchor="middle">Inverted-index matching · multi-way delivery</text>
+
+    <!-- ===== message pipeline layer: unified on Redis Streams (D7) - left: Nostr broadcast stream; right: sharded business streams ===== -->
+    <rect x="170" y="278" width="200" height="60" rx="8" fill="var(--store)" stroke="var(--store-bd)" stroke-width="1.4"/>
+    <text class="n-title store" x="270" y="298" text-anchor="middle" font-size="13">Redis Streams · broadcast</text>
+    <text class="n-sub" x="270" y="315" text-anchor="middle">Bare Nostr events · replayable</text>
+    <text class="n-sub" x="270" y="329" text-anchor="middle" fill="#8590a2" font-size="9.5">(no target, fan-out matching)</text>
+
+    <rect x="640" y="278" width="280" height="60" rx="8" fill="var(--store)" stroke="var(--store-bd)" stroke-width="1.4"/>
+    <text class="n-title store" x="780" y="298" text-anchor="middle" font-size="13">Redis Streams · sharded ×N</text>
+    <text class="n-sub" x="780" y="315" text-anchor="middle">Targeted push · hash(pubkey)%N · ordered</text>
+    <text class="n-sub" x="780" y="329" text-anchor="middle" fill="#8590a2" font-size="9.5">(consumer group claims shards · see 6.2/D7)</text>
+
+    <!-- ===== processing layer: Relay (Nostr column x=300, somewhat wider) + business services (business column x=780) ===== -->
+    <rect x="180" y="368" width="240" height="68" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="300" y="392" text-anchor="middle">Nostr Relay (connectionless)</text>
+    <text class="n-sub"  x="300" y="410" text-anchor="middle">Persistence · history queries · publish</text>
+    <text class="n-sub"  x="300" y="426" text-anchor="middle">Nostr protocol only, no business logic</text>
+
+    <rect x="660" y="368" width="240" height="68" rx="8" fill="var(--svc)" stroke="var(--svc-bd)" stroke-width="1.4"/>
+    <text class="n-title" x="780" y="392" text-anchor="middle">Business services</text>
+    <text class="n-sub"  x="780" y="410" text-anchor="middle">Call · Channel · Wallet</text>
+    <text class="n-sub"  x="780" y="426" text-anchor="middle">Group mgmt … (the real business logic)</text>
+
+    <!-- ===== data layer: PostgreSQL (Nostr column x=300, straight below the Relay) ===== -->
+    <rect x="200" y="462" width="200" height="54" rx="8" fill="var(--store)" stroke="var(--store-bd)" stroke-width="1.4"/>
+    <text class="n-title store" x="300" y="485" text-anchor="middle">PostgreSQL</text>
+    <text class="n-sub" x="300" y="503" text-anchor="middle">Event persistence</text>
+
+    <!-- ================= edges (all right-angled polylines) ================= -->
+    <!-- client -> edge -> connection gateway (centred, straight down) -->
+    <path class="edge" d="M540,74 L540,108" marker-end="url(#arrow)"/>
+    <path class="edge" d="M540,154 L540,186" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="546" y="163" width="98" height="15"/>
+    <text class="elab" x="551" y="174">single WS · encrypted</text>
+
+    <!-- ★ Nostr column (Streams centred at x=265): Relay→Streams→connection gateway, vertical line straight up -->
+    <path class="edge" d="M265,368 L265,338" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="180" y="346" width="60" height="15"/>
+    <text class="elab" x="184" y="357">publish events</text>
+    <path class="edge async" d="M265,278 L265,252" marker-end="url(#arrowA)"/>
+    <rect class="elab-bg" x="180" y="258" width="80" height="15"/>
+    <text class="elab" x="184" y="269">fan-out→index</text>
+
+    <!-- connection gateway <-> Relay: RPC request-response (gap x=380 request going down / x=405 reply going up, labelled separately) -->
+    <path class="edge" d="M380,252 L380,368" marker-end="url(#arrow)"/>
+    <path class="edge" d="M405,368 L405,252" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="430" y="288" width="72" height="15"/>
+    <text class="elab" x="434" y="299">RPC (direct):</text>
+    <rect class="elab-bg" x="430" y="306" width="118" height="15"/>
+    <text class="elab" x="434" y="317">↓ request EVENT/REQ</text>
+    <rect class="elab-bg" x="430" y="324" width="118" height="15"/>
+    <text class="elab" x="434" y="335">↑ reply OK/history</text>
+
+    <!-- ★ business column (x=780): business→sharded Streams→connection gateway, one vertical line straight up -->
+    <path class="edge" d="M780,368 L780,338" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="786" y="346" width="60" height="15"/>
+    <text class="elab" x="790" y="357">business push</text>
+    <path class="edge" d="M780,278 L780,252" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="786" y="258" width="60" height="15"/>
+    <text class="elab" x="790" y="269">delivery instruction</text>
+
+    <!-- Relay -> PG (persistence, straight down in the Nostr column) -->
+    <path class="edge" d="M300,436 L300,462" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="306" y="442" width="52" height="15"/>
+    <text class="elab" x="310" y="453">persist</text>
+
+    <!-- business -> Relay (the business publishes Nostr events, horizontal line inside the processing layer) -->
+    <path class="edge" d="M660,414 L420,414" marker-end="url(#arrow)"/>
+    <rect class="elab-bg" x="486" y="398" width="108" height="15"/>
+    <text class="elab" x="490" y="409">publish Nostr events</text>
+  </svg>
+
+  <div class="legend">
+    <span><span class="sw" style="border-top:2px solid var(--flow)"></span><b>Solid line</b>: data flow / call (labelled with the protocol)</span>
+    <span><span class="sw" style="border-top:2px dashed var(--flow-dash)"></span><b>Dashed line</b>: asynchronous fan-out / event stream</span>
+    <span><span class="box" style="background:var(--svc);border:1.4px solid var(--svc-bd)"></span>Service</span>
+    <span><span class="box" style="background:var(--store);border:1.4px solid var(--store-bd)"></span>Storage / message pipeline (unified on Redis Streams, D7)</span>
+  </div>
+</div>
+</body>
+</html>

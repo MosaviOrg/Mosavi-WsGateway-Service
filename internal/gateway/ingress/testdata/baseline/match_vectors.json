@@ -1,0 +1,98 @@
+[
+  {
+    "name": "kind-match",
+    "filter": {"kinds": [4001]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 4001, "tags": [], "content": ""},
+    "match": true
+  },
+  {
+    "name": "kind-mismatch",
+    "filter": {"kinds": [4001]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": false
+  },
+  {
+    "name": "ptag-match",
+    "filter": {"#p": ["1111111111111111111111111111111111111111111111111111111111111111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "2222222222222222222222222222222222222222222222222222222222222222", "created_at": 1700000000, "kind": 4001, "tags": [["p", "1111111111111111111111111111111111111111111111111111111111111111"]], "content": ""},
+    "match": true
+  },
+  {
+    "name": "ptag-mismatch",
+    "filter": {"#p": ["1111111111111111111111111111111111111111111111111111111111111111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "2222222222222222222222222222222222222222222222222222222222222222", "created_at": 1700000000, "kind": 4001, "tags": [["p", "2222222222222222222222222222222222222222222222222222222222222222"]], "content": ""},
+    "match": false
+  },
+  {
+    "name": "ptag-absent",
+    "filter": {"#p": ["1111111111111111111111111111111111111111111111111111111111111111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "2222222222222222222222222222222222222222222222222222222222222222", "created_at": 1700000000, "kind": 4001, "tags": [], "content": ""},
+    "match": false
+  },
+  {
+    "name": "ptag-one-of-many-values",
+    "filter": {"#p": ["3333333333333333333333333333333333333333333333333333333333333333", "1111111111111111111111111111111111111111111111111111111111111111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "2222222222222222222222222222222222222222222222222222222222222222", "created_at": 1700000000, "kind": 4001, "tags": [["p", "1111111111111111111111111111111111111111111111111111111111111111"]], "content": ""},
+    "match": true
+  },
+  {
+    "name": "author-exact-match",
+    "filter": {"authors": ["1111111111111111111111111111111111111111111111111111111111111111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": true
+  },
+  {
+    "name": "author-prefix-does-not-match",
+    "filter": {"authors": ["1111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": false
+  },
+  {
+    "name": "ids-match",
+    "filter": {"ids": ["3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": true
+  },
+  {
+    "name": "since-boundary-inclusive",
+    "filter": {"since": 1700000000},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": true
+  },
+  {
+    "name": "until-boundary-inclusive",
+    "filter": {"until": 1700000000},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": true
+  },
+  {
+    "name": "until-excludes-later",
+    "filter": {"until": 1699999999},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [], "content": ""},
+    "match": false
+  },
+  {
+    "name": "empty-filter-matches-everything",
+    "filter": {},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 4001, "tags": [["p", "2222222222222222222222222222222222222222222222222222222222222222"]], "content": ""},
+    "match": true
+  },
+  {
+    "name": "etag-match",
+    "filter": {"#e": ["eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 1, "tags": [["e", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"]], "content": ""},
+    "match": true
+  },
+  {
+    "name": "kind-ok-but-ptag-wrong",
+    "filter": {"kinds": [4001], "#p": ["1111111111111111111111111111111111111111111111111111111111111111"]},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "2222222222222222222222222222222222222222222222222222222222222222", "created_at": 1700000000, "kind": 4001, "tags": [["p", "2222222222222222222222222222222222222222222222222222222222222222"]], "content": ""},
+    "match": false
+  },
+  {
+    "name": "limit-zero-has-no-effect-on-match",
+    "filter": {"kinds": [4001], "limit": 0},
+    "event": {"id": "3e444b778bbcc872359e3e94547d19e0519c10c4840cd79bb031ecee42ffbf81", "pubkey": "1111111111111111111111111111111111111111111111111111111111111111", "created_at": 1700000000, "kind": 4001, "tags": [], "content": ""},
+    "match": true
+  }
+]
